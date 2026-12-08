@@ -165,14 +165,7 @@ If you can't run the installer:
 | `installer/SpaceMouse2D.iss` | Inno Setup script for the installer |
 | `.github/workflows/release.yml` | Builds the installer and publishes releases |
 
-**Making a release:** update `version` in `SpaceMouse2D/SpaceMouse2D.manifest`, commit, then tag and push:
-
-```
-git tag v0.9.2
-git push origin v0.9.2
-```
-
-GitHub Actions runs the tests, downloads `hidapi.dll`, builds `SpaceMouse2D-Setup-0.9.2.exe` and attaches it to a new release. To build an installer without releasing, run the **Build installer** workflow by hand from the **Actions** tab and download it from the run's artifacts.
+**Making a release:** change `version` in `SpaceMouse2D/SpaceMouse2D.manifest` (for example to `0.9.2`), then commit and push to `main`. GitHub Actions runs the tests, downloads `hidapi.dll`, builds `SpaceMouse2D-Setup-0.9.2.exe`, creates the tag `v0.9.2` and publishes the release. If a release for that version already exists, it only builds the installer, which you can download from the run's artifacts. Pushing a `v*` tag yourself also works.
 
 ---
 

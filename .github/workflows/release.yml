@@ -1,12 +1,19 @@
 # Builds SpaceMouse2D-Setup-<version>.exe and publishes it as a GitHub release.
-# To release: push a tag such as v0.9.1 (git tag v0.9.1 && git push origin v0.9.1).
-# Running it by hand (Actions tab > Build installer > Run workflow) builds the
-# installer as a downloadable artifact without making a release.
+#
+# To release: change "version" in SpaceMouse2D/SpaceMouse2D.manifest and push to
+# main. If there's no release for that version yet, this builds the installer,
+# creates the tag v<version> and publishes the release. (Pushing a tag such as
+# v1.2.3 yourself works too.) Running it by hand from the Actions tab does the
+# same check, so it can also publish a release that hasn't been made yet.
 
 name: Build installer
 
 on:
   push:
+    branches: [main]
+    paths:
+      - SpaceMouse2D/SpaceMouse2D.manifest
+      - .github/workflows/release.yml
     tags: ["v*"]
   workflow_dispatch:
 
@@ -29,13 +36,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Work out the version
+      - name: Work out the version, and whether it still needs a release
         id: ver
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if ("${{ github.ref_type }}" -eq "tag") { $v = "${{ github.ref_name }}".TrimStart("v") }
-          else { $v = (Get-Content SpaceMouse2D/SpaceMouse2D.manifest | ConvertFrom-Json).version + "-dev" }
+          else { $v = (Get-Content SpaceMouse2D/SpaceMouse2D.manifest | ConvertFrom-Json).version }
+          gh release view "v$v" --repo "${{ github.repository }}" *> $null
+          $needed = if ($LASTEXITCODE -eq 0) { "false" } else { "true" }
+          $global:LASTEXITCODE = 0
           "version=$v" >> $env:GITHUB_OUTPUT
+          "release=$needed" >> $env:GITHUB_OUTPUT
+          Write-Host "Version $v, new release needed: $needed"
           # Stamp the version into the add-in manifest that gets installed.
           $m = Get-Content SpaceMouse2D/SpaceMouse2D.manifest -Raw | ConvertFrom-Json
           $m.version = $v
@@ -76,8 +90,11 @@ jobs:
           path: dist/*.exe
 
       - name: Publish the release
-        if: github.ref_type == 'tag'
+        if: steps.ver.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: SpaceMouse2D ${{ steps.ver.outputs.version }}
           files: dist/*.exe
           generate_release_notes: true
