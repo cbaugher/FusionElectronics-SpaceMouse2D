@@ -43,17 +43,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ("${{ github.ref_type }}" -eq "tag") { $v = "${{ github.ref_name }}".TrimStart("v") }
-          else { $v = (Get-Content SpaceMouse2D/SpaceMouse2D.manifest | ConvertFrom-Json).version }
+          else { $v = (Get-Content SpaceMouse2D/SpaceMouse2D.manifest -Raw | ConvertFrom-Json -AsHashtable)["version"] }
           gh release view "v$v" --repo "${{ github.repository }}" *> $null
           $needed = if ($LASTEXITCODE -eq 0) { "false" } else { "true" }
           $global:LASTEXITCODE = 0
           "version=$v" >> $env:GITHUB_OUTPUT
           "release=$needed" >> $env:GITHUB_OUTPUT
           Write-Host "Version $v, new release needed: $needed"
-          # Stamp the version into the add-in manifest that gets installed.
-          $m = Get-Content SpaceMouse2D/SpaceMouse2D.manifest -Raw | ConvertFrom-Json
-          $m.version = $v
-          $m | ConvertTo-Json -Depth 5 | Set-Content SpaceMouse2D/SpaceMouse2D.manifest -Encoding utf8
+          # Stamp the version into the add-in manifest that gets installed (text replace keeps
+          # the manifest's "" description key, which PowerShell's JSON writer can't round-trip).
+          $m = Get-Content SpaceMouse2D/SpaceMouse2D.manifest -Raw
+          $m = $m -replace '"version"\s*:\s*"[^"]*"', ('"version": "' + $v + '"')
+          Set-Content SpaceMouse2D/SpaceMouse2D.manifest $m -NoNewline -Encoding utf8NoBOM
 
       - name: Download hidapi.dll (x64) and its license
         shell: pwsh
