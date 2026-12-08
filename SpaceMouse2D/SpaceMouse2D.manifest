@@ -1,0 +1,13 @@
+{
+  "autodeskProduct": "Fusion",
+  "type": "addin",
+  "id": "eae6f27f-0dc2-4b70-8bbd-6be1331a6edf",
+  "author": "cbaugher",
+  "description": {
+    "": "Smooth pan and zoom with a 3Dconnexion Space Explorer in Fusion Electronics 2D board and schematic editors. https://github.com/cbaugher/FusionElectronics-SpaceMouse2D"
+  },
+  "version": "0.9.1",
+  "runOnStartup": true,
+  "supportedOS": "windows",
+  "editEnabled": true
+}

@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.log
+SpaceMouse2D/hidapi.dll
+build/
+dist/

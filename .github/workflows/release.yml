@@ -1,0 +1,83 @@
+# Builds SpaceMouse2D-Setup-<version>.exe and publishes it as a GitHub release.
+# To release: push a tag such as v0.9.1 (git tag v0.9.1 && git push origin v0.9.1).
+# Running it by hand (Actions tab > Build installer > Run workflow) builds the
+# installer as a downloadable artifact without making a release.
+
+name: Build installer
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tests.py
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") { $v = "${{ github.ref_name }}".TrimStart("v") }
+          else { $v = (Get-Content SpaceMouse2D/SpaceMouse2D.manifest | ConvertFrom-Json).version + "-dev" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          # Stamp the version into the add-in manifest that gets installed.
+          $m = Get-Content SpaceMouse2D/SpaceMouse2D.manifest -Raw | ConvertFrom-Json
+          $m.version = $v
+          $m | ConvertTo-Json -Depth 5 | Set-Content SpaceMouse2D/SpaceMouse2D.manifest -Encoding utf8
+
+      - name: Download hidapi.dll (x64) and its license
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force build | Out-Null
+          gh release download --repo libusb/hidapi --pattern "hidapi-win.zip" --dir build
+          Expand-Archive build/hidapi-win.zip -DestinationPath build/hidapi
+          $dll = Get-ChildItem build/hidapi -Recurse -Filter hidapi.dll |
+                 Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -First 1
+          if (-not $dll) { throw "x64 hidapi.dll not found in hidapi-win.zip" }
+          Copy-Item $dll.FullName build/hidapi.dll
+          Invoke-WebRequest https://raw.githubusercontent.com/libusb/hidapi/master/LICENSE-bsd.txt -OutFile build/LICENSE-hidapi.txt
+
+      - name: Make sure Inno Setup is installed
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.ver.outputs.version }}" installer\SpaceMouse2D.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+          Get-ChildItem dist
+
+      - name: Keep the installer as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpaceMouse2D-Setup
+          path: dist/*.exe
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe
+          generate_release_notes: true
